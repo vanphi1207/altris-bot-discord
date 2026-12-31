@@ -18,3 +18,4 @@ plugin/target/
 plugin/.gradle/
 plugin/build/
 *.class
+next-env.d.ts

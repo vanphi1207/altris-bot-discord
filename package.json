@@ -6,6 +6,7 @@
   "scripts": {
     "db:migrate": "npm run migrate -w @mc/db",
     "bot": "npm run dev -w @mc/bot",
+    "web": "npm run dev -w @mc/web",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": { "typescript": "^5.7.0", "tsx": "^4.19.0", "@types/node": "^22.0.0" }
