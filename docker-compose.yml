@@ -1,0 +1,14 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: altrisbot
+      POSTGRES_PASSWORD: altrisbot
+      POSTGRES_DB: altrisbot
+    ports: ["127.0.0.1:15432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+  redis:
+    image: redis:7-alpine
+    ports: ["127.0.0.1:16379:6379"]
+volumes:
+  pgdata:

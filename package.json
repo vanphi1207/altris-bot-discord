@@ -1,0 +1,12 @@
+{
+  "name": "mc-bot",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "db:migrate": "npm run migrate -w @mc/db",
+    "bot": "npm run dev -w @mc/bot",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": { "typescript": "^5.7.0", "tsx": "^4.19.0", "@types/node": "^22.0.0" }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "@mc/bot",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "tsx watch --env-file=../../.env src/index.ts" },
+  "dependencies": { "@mc/db": "*", "discord.js": "^14.19.0" }
+}
