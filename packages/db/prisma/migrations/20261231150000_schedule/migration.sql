@@ -1,0 +1,1 @@
+ALTER TABLE "Announcement" ADD COLUMN "sendAt" TIMESTAMP(3);

@@ -6,6 +6,7 @@ export type AnnouncementInput = {
   buttonLabel?: string;
   buttonUrl?: string;
   roleId?: string;
+  accentColor?: number;
 };
 
 export function announcementTemplate(a: AnnouncementInput): Template {
@@ -17,5 +18,19 @@ export function announcementTemplate(a: AnnouncementInput): Template {
   if (a.buttonLabel && a.buttonUrl) {
     blocks.push({ type: "links", buttons: [{ label: a.buttonLabel, url: a.buttonUrl }] });
   }
-  return { accentColor: 0x5865f2, blocks };
+  return { accentColor: a.accentColor, blocks };
+}
+
+/** Chiều ngược lại, để điền form khi sửa tin */
+export function announcementInput(t: Template, roleId?: string): AnnouncementInput {
+  const input: AnnouncementInput = { content: "", roleId, accentColor: t.accentColor };
+  for (const b of t.blocks) {
+    if (b.type === "text" && b.content !== `<@&${roleId}>`) input.content = b.content;
+    if (b.type === "gallery") input.imageUrl = b.urls[0];
+    if (b.type === "links") {
+      input.buttonLabel = b.buttons[0]?.label;
+      input.buttonUrl = b.buttons[0]?.url;
+    }
+  }
+  return input;
 }
