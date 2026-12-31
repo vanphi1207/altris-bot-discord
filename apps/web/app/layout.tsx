@@ -6,7 +6,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="vi suppressHydrationWarning">
+    <html lang="vi" suppressHydrationWarning>
       <body
         style={{
           fontFamily: "system-ui, sans-serif",
