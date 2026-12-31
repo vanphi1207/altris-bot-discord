@@ -1,5 +1,6 @@
 import { Client, Events, GatewayIntentBits, MessageFlags } from "discord.js";
 import { db } from "@mc/db";
+import { startAnnounceWorker } from "./announce";
 import { commands, handleCommand } from "./commands";
 import { sendWelcome } from "./welcome";
 
@@ -13,6 +14,7 @@ client.once(Events.ClientReady, async (c) => {
   // Lệnh đăng ký theo guild nên hiện ngay
   await c.application.commands.set(commands, GUILD_ID);
   await db.guildConfig.upsert({ where: { guildId: GUILD_ID }, update: {}, create: { guildId: GUILD_ID } });
+  startAnnounceWorker(c, GUILD_ID);
   console.log(`Bot online: ${c.user.tag}`);
 });
 

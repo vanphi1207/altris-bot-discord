@@ -18,6 +18,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
       {session ? (
         <>
           <p>Xin chào <b>{session.name}</b> ({session.role})</p>
+          {session.role !== "STAFF" && <p><a href="/announce">Soạn thông báo</a></p>}
           <form action="/api/auth/logout" method="post"><button>Đăng xuất</button></form>
         </>
       ) : (

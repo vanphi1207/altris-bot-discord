@@ -21,3 +21,14 @@ model AuditLog {
   action    String
   createdAt DateTime @default(now())
 }
+
+model Announcement {
+  id        Int      @id @default(autoincrement())
+  channelId String
+  roleId    String?
+  template  Json
+  status    String   @default("PENDING") // PENDING, SENT, FAILED
+  messageId String?
+  authorId  String
+  createdAt DateTime @default(now())
+}

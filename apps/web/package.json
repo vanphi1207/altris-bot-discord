@@ -7,6 +7,9 @@
   },
   "dependencies": {
     "@mc/db": "*",
+    "@mc/messages": "*",
+    "@mc/queue": "*",
+    "bullmq": "^5.0.0",
     "jose": "^5.9.0",
     "next": "^15.5.0",
     "react": "^19.0.0",
