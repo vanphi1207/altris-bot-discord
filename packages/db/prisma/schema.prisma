@@ -10,7 +10,8 @@ datasource db {
 model GuildConfig {
   guildId   String   @id
   serverIp  String?
-  version   String?
+  version          String?
+  welcomeChannelId String?
   updatedAt DateTime @updatedAt
 }
 

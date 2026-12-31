@@ -1,0 +1,57 @@
+import {
+  ApplicationCommandOptionType as Option, ChannelType, ContainerBuilder, MessageFlags,
+  PermissionFlagsBits, TextDisplayBuilder,
+  type ApplicationCommandDataResolvable, type ChatInputCommandInteraction,
+} from "discord.js";
+import { db } from "@mc/db";
+import { buildWelcome } from "./welcome";
+
+const manageGuild = PermissionFlagsBits.ManageGuild;
+
+export const commands: ApplicationCommandDataResolvable[] = [
+  { name: "ping", description: "Kiểm tra bot và database" },
+  { name: "preview", description: "Xem thử tin chào mừng", defaultMemberPermissions: manageGuild },
+  {
+    name: "config",
+    description: "Cấu hình tin chào mừng",
+    defaultMemberPermissions: manageGuild,
+    options: [
+      { name: "channel", description: "Kênh chào mừng", type: Option.Channel, channelTypes: [ChannelType.GuildText] },
+      { name: "ip", description: "IP máy chủ Minecraft", type: Option.String, maxLength: 100 },
+      { name: "version", description: "Phiên bản Minecraft", type: Option.String, maxLength: 50 },
+    ],
+  },
+];
+
+const box = (content: string) => ({
+  components: [new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(content))],
+  flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral,
+} as const);
+
+export async function handleCommand(i: ChatInputCommandInteraction<"cached">) {
+  if (i.commandName === "ping") {
+    await db.$queryRaw`SELECT 1`;
+    await i.reply(box(`### Pong!\nGateway: ${i.client.ws.ping} ms\nDatabase: OK`));
+  } else if (i.commandName === "preview") {
+    const { container } = await buildWelcome(i.member);
+    await i.reply({ components: [container], flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral });
+  } else if (i.commandName === "config") {
+    const data = {
+      welcomeChannelId: i.options.getChannel("channel")?.id,
+      serverIp: i.options.getString("ip") ?? undefined,
+      version: i.options.getString("version") ?? undefined,
+    };
+    const config = await db.guildConfig.upsert({
+      where: { guildId: i.guildId },
+      update: data,
+      create: { guildId: i.guildId, ...data },
+    });
+    await db.auditLog.create({ data: { actorId: i.user.id, action: "bot.config" } });
+    await i.reply(box([
+      "### Cấu hình hiện tại",
+      `Kênh: ${config.welcomeChannelId ? `<#${config.welcomeChannelId}>` : "chưa đặt"}`,
+      `IP: ${config.serverIp ?? "chưa đặt"}`,
+      `Phiên bản: ${config.version ?? "chưa đặt"}`,
+    ].join("\n")));
+  }
+}
