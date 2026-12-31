@@ -42,6 +42,9 @@ model Ticket {
   openerId  String
   channelId String?
   status    String    @default("OPEN") // OPEN, CLOSED
+  subject    String?
+  claimerId  String?
+  transcript Json?
   createdAt DateTime  @default(now())
   closedAt  DateTime?
 }

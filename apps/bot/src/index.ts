@@ -3,13 +3,14 @@ import { db } from "@mc/db";
 import { startAnnounceWorker } from "./announce";
 import { commands, handleCommand } from "./commands";
 import { sendWelcome } from "./welcome";
-import { handleTicketButton } from "./tickets";
+import { handleTicket } from "./tickets";
 
 const { DISCORD_TOKEN, GUILD_ID } = process.env;
 if (!DISCORD_TOKEN || !GUILD_ID) throw new Error("Thiếu DISCORD_TOKEN hoặc GUILD_ID trong .env");
 
 // GuildMembers là intent đặc quyền, phải bật trong Developer Portal
-const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
+const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers,
+  GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent] });
 
 client.once(Events.ClientReady, async (c) => {
   // Lệnh đăng ký theo guild nên hiện ngay
@@ -30,9 +31,9 @@ client.on(Events.GuildMemberAdd, async (member) => {
 
 client.on(Events.InteractionCreate, async (i) => {
   if (!i.inCachedGuild() || i.guildId !== GUILD_ID) return;
-  if (i.isButton() && i.customId.startsWith("ticket:")) {
+  if ((i.isButton() || i.isModalSubmit()) && i.customId.startsWith("ticket:")) {
     try {
-      await handleTicketButton(i);
+      await handleTicket(i);
     } catch (err) {
       console.error(err);
       const content = "Không xử lý được ticket. Staff hãy xem log của bot.";

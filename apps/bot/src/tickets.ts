@@ -1,7 +1,8 @@
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, ContainerBuilder, MessageFlags,
   PermissionFlagsBits as P, TextDisplayBuilder,
-  type ButtonInteraction, type ChatInputCommandInteraction,
+  ModalBuilder, TextInputBuilder, TextInputStyle, type TextChannel,
+  type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction,
 } from "discord.js";
 import { db } from "@mc/db";
 
@@ -34,11 +35,22 @@ export async function setupTicketPanel(i: ChatInputCommandInteraction<"cached">)
   await i.reply({ content: "Đã đăng bảng ticket.", flags: MessageFlags.Ephemeral });
 }
 
-export async function handleTicketButton(i: ButtonInteraction<"cached">) {
-  const [, action, type] = i.customId.split(":");
+type TicketInteraction = ButtonInteraction<"cached"> | ModalSubmitInteraction<"cached">;
+
+export async function handleTicket(i: TicketInteraction) {
+  const [, action, type = ""] = i.customId.split(":");
+  const validType = Object.hasOwn(TYPES, type);
+
+  // Modal phải là phản hồi đầu tiên, nên mở trước khi deferReply
+  if (i.isButton() && action === "open" && validType) return i.showModal(ticketForm(type));
+
   await i.deferReply({ flags: MessageFlags.Ephemeral });
-  if (action === "close") return closeTicket(i);
-  if (action !== "open" || !type || !Object.hasOwn(TYPES, type)) return;
+  if (i.isButton()) {
+    if (action === "claim") return claimTicket(i);
+    if (action === "close") return closeTicket(i);
+    return;
+  }
+  if (action !== "form" || !validType) return;
 
   if (opening.has(i.user.id)) return void (await i.editReply("Ticket của bạn đang được tạo."));
   opening.add(i.user.id);
@@ -49,7 +61,60 @@ export async function handleTicketButton(i: ButtonInteraction<"cached">) {
   }
 }
 
-async function openTicket(i: ButtonInteraction<"cached">, type: string) {
+function ticketForm(type: string) {
+  const row = (id: string, label: string, style: TextInputStyle, max: number) =>
+    new ActionRowBuilder<TextInputBuilder>().addComponents(
+      new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(style).setMaxLength(max).setRequired(true));
+  return new ModalBuilder()
+    .setCustomId(`ticket:form:${type}`)
+    .setTitle(`Mở ticket: ${TYPES[type]}`)
+    .addComponents(
+      row("subject", "Tiêu đề", TextInputStyle.Short, 100),
+      row("detail", "Mô tả chi tiết", TextInputStyle.Paragraph, 1500),
+    );
+}
+
+async function staffCheck(i: ButtonInteraction<"cached">) {
+  const config = await db.guildConfig.findUnique({ where: { guildId: i.guildId } });
+  return !!config?.ticketStaffRoleId && i.member.roles.cache.has(config.ticketStaffRoleId);
+}
+
+async function claimTicket(i: ButtonInteraction<"cached">) {
+  if (!(await staffCheck(i))) return void (await i.editReply("Chỉ staff mới nhận xử lý được."));
+  // Điều kiện claimerId: null để hai staff bấm cùng lúc chỉ một người nhận
+  const { count } = await db.ticket.updateMany({
+    where: { channelId: i.channelId, status: "OPEN", claimerId: null },
+    data: { claimerId: i.user.id },
+  });
+  if (!count) return void (await i.editReply("Ticket đã có người nhận hoặc đã đóng."));
+  if (i.channel?.isSendable()) {
+    await i.channel.send({ content: `<@${i.user.id}> đã nhận xử lý ticket này.`, allowedMentions: { parse: [] } });
+  }
+  await i.editReply("Bạn đã nhận ticket.");
+}
+
+/** Lấy toàn bộ tin trong kênh, mỗi lượt tối đa 100 */
+async function collect(channel: TextChannel) {
+  const all = [];
+  let before: string | undefined;
+  for (;;) {
+    const batch = await channel.messages.fetch({ limit: 100, before });
+    all.push(...batch.values());
+    if (batch.size < 100) break;
+    before = batch.lastKey();
+  }
+  return all.reverse().map((m) => ({
+    authorId: m.author.id,
+    author: m.author.username,
+    at: m.createdAt.toISOString(),
+    content: m.content,
+    files: m.attachments.map((a) => ({ name: a.name, url: a.url })),
+  }));
+}
+
+async function openTicket(i: ModalSubmitInteraction<"cached">, type: string) {
+  const subject = i.fields.getTextInputValue("subject");
+  const detail = i.fields.getTextInputValue("detail");
   const config = await db.guildConfig.findUnique({ where: { guildId: i.guildId } });
   const staffId = config?.ticketStaffRoleId;
   if (!config?.ticketCategoryId || !staffId) return void (await i.editReply("Ticket chưa được cấu hình."));
@@ -61,7 +126,7 @@ async function openTicket(i: ButtonInteraction<"cached">, type: string) {
   // Kênh đã bị xóa tay: đóng bản ghi cũ để người dùng không bị kẹt
   if (existing) await db.ticket.update({ where: { id: existing.id }, data: { status: "CLOSED", closedAt: new Date() } });
 
-  const ticket = await db.ticket.create({ data: { type, openerId: i.user.id } });
+  const ticket = await db.ticket.create({ data: { type, openerId: i.user.id, subject } });
   try {
     const channel = await i.guild.channels.create({
       name: `${type}-${ticket.id}`,
@@ -76,8 +141,9 @@ async function openTicket(i: ButtonInteraction<"cached">, type: string) {
     });
     await db.ticket.update({ where: { id: ticket.id }, data: { channelId: channel.id } });
     const close = new ButtonBuilder().setCustomId("ticket:close").setLabel("Đóng ticket").setStyle(ButtonStyle.Danger);
+    const claim = new ButtonBuilder().setCustomId("ticket:claim").setLabel("Nhận xử lý").setStyle(ButtonStyle.Primary);
     await channel.send({
-      components: [card(`## ${TYPES[type]} #${ticket.id}\n<@${i.user.id}>, hãy mô tả vấn đề. <@&${staffId}> sẽ hỗ trợ bạn.`, close)],
+      components: [card(`## ${TYPES[type]} #${ticket.id}\n<@${i.user.id}> · <@&${staffId}>\n**${subject}**\n${detail}`, claim, close)],
       flags: MessageFlags.IsComponentsV2,
       allowedMentions: { users: [i.user.id], roles: [staffId] },
     });
@@ -91,15 +157,21 @@ async function openTicket(i: ButtonInteraction<"cached">, type: string) {
 async function closeTicket(i: ButtonInteraction<"cached">) {
   const ticket = await db.ticket.findFirst({ where: { channelId: i.channelId, status: "OPEN" } });
   if (!ticket) return void (await i.editReply("Ticket này đã đóng."));
-
-  const config = await db.guildConfig.findUnique({ where: { guildId: i.guildId } });
-  const isStaff = !!config?.ticketStaffRoleId && i.member.roles.cache.has(config.ticketStaffRoleId);
-  if (i.user.id !== ticket.openerId && !isStaff) return void (await i.editReply("Bạn không có quyền đóng ticket này."));
-
-  if (i.channel?.type === ChannelType.GuildText) {
-    await i.channel.permissionOverwrites.edit(ticket.openerId, { ViewChannel: false });
+  if (i.user.id !== ticket.openerId && !(await staffCheck(i))) {
+    return void (await i.editReply("Bạn không có quyền đóng ticket này."));
   }
-  await db.ticket.update({ where: { id: ticket.id }, data: { status: "CLOSED", closedAt: new Date() } });
+  const channel = i.channel;
+  if (channel?.type !== ChannelType.GuildText) return;
+
+  // Lưu transcript xong mới được xóa kênh; lỗi ở đây thì kênh vẫn còn
+  const transcript = await collect(channel);
+  const { count } = await db.ticket.updateMany({
+    where: { id: ticket.id, status: "OPEN" },
+    data: { status: "CLOSED", closedAt: new Date(), transcript },
+  });
+  if (!count) return void (await i.editReply("Ticket này đã đóng."));
+
   await db.auditLog.create({ data: { actorId: i.user.id, action: `ticket.close:${ticket.id}` } });
-  await i.editReply("Đã đóng ticket.");
+  await i.editReply("Đã lưu transcript. Kênh sẽ bị xóa sau 5 giây.");
+  setTimeout(() => channel.delete(`Đóng ticket #${ticket.id}`).catch(console.error), 5000);
 }
