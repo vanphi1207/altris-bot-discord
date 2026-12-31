@@ -3,6 +3,7 @@ import { db } from "@mc/db";
 import { startAnnounceWorker } from "./announce";
 import { commands, handleCommand } from "./commands";
 import { sendWelcome } from "./welcome";
+import { handleTicketButton } from "./tickets";
 
 const { DISCORD_TOKEN, GUILD_ID } = process.env;
 if (!DISCORD_TOKEN || !GUILD_ID) throw new Error("Thiếu DISCORD_TOKEN hoặc GUILD_ID trong .env");
@@ -28,7 +29,19 @@ client.on(Events.GuildMemberAdd, async (member) => {
 });
 
 client.on(Events.InteractionCreate, async (i) => {
-  if (!i.isChatInputCommand() || !i.inCachedGuild() || i.guildId !== GUILD_ID) return;
+  if (!i.inCachedGuild() || i.guildId !== GUILD_ID) return;
+  if (i.isButton() && i.customId.startsWith("ticket:")) {
+    try {
+      await handleTicketButton(i);
+    } catch (err) {
+      console.error(err);
+      const content = "Không xử lý được ticket. Staff hãy xem log của bot.";
+      if (i.deferred) await i.editReply(content);
+      else if (!i.replied) await i.reply({ content, flags: MessageFlags.Ephemeral });
+    }
+    return;
+  }
+  if (!i.isChatInputCommand()) return;
   try {
     await handleCommand(i);
   } catch (err) {

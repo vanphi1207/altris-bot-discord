@@ -5,10 +5,20 @@ import {
 } from "discord.js";
 import { db } from "@mc/db";
 import { buildWelcome } from "./welcome";
+import { setupTicketPanel } from "./tickets";
 
 const manageGuild = PermissionFlagsBits.ManageGuild;
 
 export const commands: ApplicationCommandDataResolvable[] = [
+  {
+    name: "ticket-panel",
+    description: "Đăng bảng mở ticket vào kênh này",
+    defaultMemberPermissions: manageGuild,
+    options: [
+      { name: "category", description: "Danh mục chứa ticket", type: Option.Channel, channelTypes: [ChannelType.GuildCategory], required: true },
+      { name: "staff", description: "Role xử lý ticket", type: Option.Role, required: true },
+    ],
+  },
   { name: "ping", description: "Kiểm tra bot và database" },
   { name: "preview", description: "Xem thử tin chào mừng", defaultMemberPermissions: manageGuild },
   {
@@ -29,7 +39,9 @@ const box = (content: string) => ({
 } as const);
 
 export async function handleCommand(i: ChatInputCommandInteraction<"cached">) {
-  if (i.commandName === "ping") {
+  if (i.commandName === "ticket-panel") {
+    await setupTicketPanel(i);
+  } else if (i.commandName === "ping") {
     await db.$queryRaw`SELECT 1`;
     await i.reply(box(`### Pong!\nGateway: ${i.client.ws.ping} ms\nDatabase: OK`));
   } else if (i.commandName === "preview") {

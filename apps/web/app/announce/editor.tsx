@@ -50,7 +50,7 @@ export function Editor({ id, sent, initial = {} }: Props) {
       <h2>Xem trước</h2>
       <div style={{
         border: "1px solid #ccc", borderRadius: 8, padding: 12, marginBottom: 12, whiteSpace: "pre-wrap",
-        ...(values.useColor && { borderLeft: `4px solid ${values.color ?? "#5865f2"}` }),
+        borderLeft: values.useColor ? `4px solid ${values.color ?? "#5865f2"}` : "1px solid #ccc",
       }}>
         {values.content || "Chưa có nội dung"}
         {values.imageUrl && <img src={values.imageUrl} alt="" style={{ display: "block", maxWidth: "100%" }} />}

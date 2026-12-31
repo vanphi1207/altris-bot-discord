@@ -12,6 +12,8 @@ model GuildConfig {
   serverIp  String?
   version          String?
   welcomeChannelId String?
+  ticketCategoryId String?
+  ticketStaffRoleId String?
   updatedAt DateTime @updatedAt
 }
 
@@ -32,4 +34,14 @@ model Announcement {
   sendAt    DateTime?
   authorId  String
   createdAt DateTime @default(now())
+}
+
+model Ticket {
+  id        Int       @id @default(autoincrement())
+  type      String
+  openerId  String
+  channelId String?
+  status    String    @default("OPEN") // OPEN, CLOSED
+  createdAt DateTime  @default(now())
+  closedAt  DateTime?
 }
