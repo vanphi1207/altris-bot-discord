@@ -4,12 +4,18 @@ import {
   type ApplicationCommandDataResolvable, type ChatInputCommandInteraction,
 } from "discord.js";
 import { db } from "@mc/db";
+import { openReportForm } from "./reports";
 import { buildWelcome } from "./welcome";
 import { setupTicketPanel } from "./tickets";
 
 const manageGuild = PermissionFlagsBits.ManageGuild;
 
 export const commands: ApplicationCommandDataResolvable[] = [
+  {
+    name: "report",
+    description: "Báo cáo người chơi hoặc lỗi",
+    options: [{ name: "evidence", description: "Ảnh bằng chứng (tối đa 8 MB)", type: Option.Attachment }],
+  },
   {
     name: "ticket-panel",
     description: "Đăng bảng mở ticket vào kênh này",
@@ -39,7 +45,9 @@ const box = (content: string) => ({
 } as const);
 
 export async function handleCommand(i: ChatInputCommandInteraction<"cached">) {
-  if (i.commandName === "ticket-panel") {
+  if (i.commandName === "report") {
+    await openReportForm(i);
+  } else if (i.commandName === "ticket-panel") {
     await setupTicketPanel(i);
   } else if (i.commandName === "ping") {
     await db.$queryRaw`SELECT 1`;

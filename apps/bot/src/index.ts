@@ -4,6 +4,7 @@ import { startAnnounceWorker } from "./announce";
 import { commands, handleCommand } from "./commands";
 import { sendWelcome } from "./welcome";
 import { startIdleCloser } from "./idle";
+import { startReportWorker, submitReport } from "./reports";
 import { handleTicket } from "./tickets";
 
 const { DISCORD_TOKEN, GUILD_ID } = process.env;
@@ -19,6 +20,7 @@ client.once(Events.ClientReady, async (c) => {
   await db.guildConfig.upsert({ where: { guildId: GUILD_ID }, update: {}, create: { guildId: GUILD_ID } });
   startAnnounceWorker(c, GUILD_ID);
   startIdleCloser(c);
+  startReportWorker(c);
   console.log(`Bot online: ${c.user.tag}`);
 });
 
@@ -41,6 +43,15 @@ client.on(Events.InteractionCreate, async (i) => {
       const content = "Không xử lý được ticket. Staff hãy xem log của bot.";
       if (i.deferred) await i.editReply(content);
       else if (!i.replied) await i.reply({ content, flags: MessageFlags.Ephemeral });
+    }
+    return;
+  }
+  if (i.isModalSubmit() && i.customId === "report:form") {
+    try {
+      await submitReport(i);
+    } catch (err) {
+      console.error(err);
+      if (i.deferred) await i.editReply("Không lưu được báo cáo, hãy thử lại.");
     }
     return;
   }

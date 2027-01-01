@@ -48,3 +48,16 @@ model Ticket {
   createdAt DateTime  @default(now())
   closedAt  DateTime?
 }
+
+model Report {
+  id           Int      @id @default(autoincrement())
+  reporterId   String
+  target       String
+  detail       String
+  evidence     Bytes?
+  evidenceType String?
+  status       String   @default("NEW") // NEW, REVIEWING, ACCEPTED, REJECTED
+  note         String?
+  handlerId    String?
+  createdAt    DateTime @default(now())
+}
