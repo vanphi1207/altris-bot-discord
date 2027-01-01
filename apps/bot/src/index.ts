@@ -3,6 +3,7 @@ import { db } from "@mc/db";
 import { startAnnounceWorker } from "./announce";
 import { commands, handleCommand } from "./commands";
 import { sendWelcome } from "./welcome";
+import { startIdleCloser } from "./idle";
 import { handleTicket } from "./tickets";
 
 const { DISCORD_TOKEN, GUILD_ID } = process.env;
@@ -17,6 +18,7 @@ client.once(Events.ClientReady, async (c) => {
   await c.application.commands.set(commands, GUILD_ID);
   await db.guildConfig.upsert({ where: { guildId: GUILD_ID }, update: {}, create: { guildId: GUILD_ID } });
   startAnnounceWorker(c, GUILD_ID);
+  startIdleCloser(c);
   console.log(`Bot online: ${c.user.tag}`);
 });
 

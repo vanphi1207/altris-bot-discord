@@ -93,6 +93,27 @@ async function claimTicket(i: ButtonInteraction<"cached">) {
   await i.editReply("Bạn đã nhận ticket.");
 }
 
+/** Tin Components V2 không có content, nên gom chữ từ các khối Text Display */
+function textOf(nodes: unknown[]): string {
+  return (nodes as { content?: string; components?: unknown[] }[])
+    .map((n) => n.content ?? textOf(n.components ?? []))
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** Lưu transcript rồi mới đóng. Trả về false nếu ticket đã được đóng trước đó */
+export async function archiveTicket(channel: TextChannel, ticketId: number, actorId: string) {
+  const transcript = await collect(channel);
+  const { count } = await db.ticket.updateMany({
+    where: { id: ticketId, status: "OPEN" },
+    data: { status: "CLOSED", closedAt: new Date(), transcript },
+  });
+  if (!count) return false;
+  await db.auditLog.create({ data: { actorId, action: `ticket.close:${ticketId}` } });
+  setTimeout(() => channel.delete(`Đóng ticket #${ticketId}`).catch(console.error), 5000);
+  return true;
+}
+
 /** Lấy toàn bộ tin trong kênh, mỗi lượt tối đa 100 */
 async function collect(channel: TextChannel) {
   const all = [];
@@ -107,7 +128,7 @@ async function collect(channel: TextChannel) {
     authorId: m.author.id,
     author: m.author.username,
     at: m.createdAt.toISOString(),
-    content: m.content,
+    content: m.content || textOf(m.components.map((c) => c.toJSON())),
     files: m.attachments.map((a) => ({ name: a.name, url: a.url })),
   }));
 }
@@ -163,15 +184,9 @@ async function closeTicket(i: ButtonInteraction<"cached">) {
   const channel = i.channel;
   if (channel?.type !== ChannelType.GuildText) return;
 
-  // Lưu transcript xong mới được xóa kênh; lỗi ở đây thì kênh vẫn còn
-  const transcript = await collect(channel);
-  const { count } = await db.ticket.updateMany({
-    where: { id: ticket.id, status: "OPEN" },
-    data: { status: "CLOSED", closedAt: new Date(), transcript },
-  });
-  if (!count) return void (await i.editReply("Ticket này đã đóng."));
-
-  await db.auditLog.create({ data: { actorId: i.user.id, action: `ticket.close:${ticket.id}` } });
+  // Lưu transcript lỗi thì hàm ném ra ở đây và kênh vẫn còn
+  if (!(await archiveTicket(channel, ticket.id, i.user.id))) {
+    return void (await i.editReply("Ticket này đã đóng."));
+  }
   await i.editReply("Đã lưu transcript. Kênh sẽ bị xóa sau 5 giây.");
-  setTimeout(() => channel.delete(`Đóng ticket #${ticket.id}`).catch(console.error), 5000);
 }
