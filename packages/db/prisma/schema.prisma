@@ -61,3 +61,24 @@ model Report {
   handlerId    String?
   createdAt    DateTime @default(now())
 }
+
+model FileAsset {
+  id         Int        @id @default(autoincrement())
+  product    String
+  version    String
+  changelog  String
+  fileName   String
+  storageKey String
+  size       Int
+  roleId     String?
+  createdAt  DateTime   @default(now())
+  downloads  Download[]
+}
+
+model Download {
+  id        Int       @id @default(autoincrement())
+  fileId    Int
+  file      FileAsset @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  userId    String
+  createdAt DateTime  @default(now())
+}

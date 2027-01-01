@@ -19,3 +19,6 @@ plugin/.gradle/
 plugin/build/
 *.class
 next-env.d.ts
+
+# File tải lên
+/storage/

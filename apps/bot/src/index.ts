@@ -4,6 +4,7 @@ import { startAnnounceWorker } from "./announce";
 import { commands, handleCommand } from "./commands";
 import { sendWelcome } from "./welcome";
 import { startIdleCloser } from "./idle";
+import { handleDownload, startReleaseWorker } from "./releases";
 import { startReportWorker, submitReport } from "./reports";
 import { handleTicket } from "./tickets";
 
@@ -20,6 +21,7 @@ client.once(Events.ClientReady, async (c) => {
   await db.guildConfig.upsert({ where: { guildId: GUILD_ID }, update: {}, create: { guildId: GUILD_ID } });
   startAnnounceWorker(c, GUILD_ID);
   startIdleCloser(c);
+  startReleaseWorker(c, GUILD_ID);
   startReportWorker(c);
   console.log(`Bot online: ${c.user.tag}`);
 });
@@ -52,6 +54,15 @@ client.on(Events.InteractionCreate, async (i) => {
     } catch (err) {
       console.error(err);
       if (i.deferred) await i.editReply("Không lưu được báo cáo, hãy thử lại.");
+    }
+    return;
+  }
+  if (i.isButton() && i.customId.startsWith("dl:")) {
+    try {
+      await handleDownload(i);
+    } catch (err) {
+      console.error(err);
+      if (i.deferred) await i.editReply("Không tải được file, hãy báo staff.");
     }
     return;
   }

@@ -8,3 +8,6 @@ export function redisConnection() {
 
 export const REPORT_QUEUE = "reports";
 export type ReportJob = { reportId: number };
+
+export const RELEASE_QUEUE = "releases";
+export type ReleaseJob = { fileId: number; channelId: string };
