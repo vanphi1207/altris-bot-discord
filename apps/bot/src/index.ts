@@ -1,4 +1,4 @@
-import { Client, Events, GatewayIntentBits, MessageFlags } from "discord.js";
+import { Client, Events, GatewayIntentBits } from "discord.js";
 import { db } from "@mc/db";
 import { startAnnounceWorker } from "./announce";
 import { commands, handleCommand } from "./commands";
@@ -6,6 +6,7 @@ import { sendWelcome } from "./welcome";
 import { startIdleCloser } from "./idle";
 import { handleDownload, startReleaseWorker } from "./releases";
 import { startReportWorker, submitReport } from "./reports";
+import { safeReply } from "./reply";
 import { handleTicket } from "./tickets";
 
 const { DISCORD_TOKEN, GUILD_ID } = process.env;
@@ -37,42 +38,28 @@ client.on(Events.GuildMemberAdd, async (member) => {
 
 client.on(Events.InteractionCreate, async (i) => {
   if (!i.inCachedGuild() || i.guildId !== GUILD_ID) return;
-  if ((i.isButton() || i.isModalSubmit()) && i.customId.startsWith("ticket:")) {
-    try {
-      await handleTicket(i);
-    } catch (err) {
-      console.error(err);
-      const content = "Không xử lý được ticket. Staff hãy xem log của bot.";
-      if (i.deferred) await i.editReply(content);
-      else if (!i.replied) await i.reply({ content, flags: MessageFlags.Ephemeral });
-    }
-    return;
-  }
-  if (i.isModalSubmit() && i.customId === "report:form") {
-    try {
-      await submitReport(i);
-    } catch (err) {
-      console.error(err);
-      if (i.deferred) await i.editReply("Không lưu được báo cáo, hãy thử lại.");
-    }
-    return;
-  }
-  if (i.isButton() && i.customId.startsWith("dl:")) {
-    try {
-      await handleDownload(i);
-    } catch (err) {
-      console.error(err);
-      if (i.deferred) await i.editReply("Không tải được file, hãy báo staff.");
-    }
-    return;
-  }
-  if (!i.isChatInputCommand()) return;
+  let failed = "Có lỗi, xem log của bot.";
   try {
-    await handleCommand(i);
+    if ((i.isButton() || i.isModalSubmit()) && i.customId.startsWith("ticket:")) {
+      failed = "Không xử lý được ticket. Staff hãy xem log của bot.";
+      await handleTicket(i);
+    } else if (i.isModalSubmit() && i.customId === "report:form") {
+      failed = "Không lưu được báo cáo, hãy thử lại.";
+      await submitReport(i);
+    } else if (i.isButton() && i.customId.startsWith("dl:")) {
+      failed = "Không tải được file, hãy báo staff.";
+      await handleDownload(i);
+    } else if (i.isChatInputCommand()) {
+      await handleCommand(i);
+    }
   } catch (err) {
     console.error(err);
-    if (!i.replied) await i.reply({ content: "Có lỗi, xem log của bot.", flags: MessageFlags.Ephemeral });
+    if (i.isRepliable()) await safeReply(i, failed);
   }
 });
+
+// Lưới an toàn cuối: ghi log thay vì để một lỗi lọt lưới làm tắt bot
+client.on(Events.Error, (err) => console.error("Lỗi Discord client:", err));
+process.on("unhandledRejection", (err) => console.error("Lỗi chưa được bắt:", err));
 
 await client.login(DISCORD_TOKEN);
