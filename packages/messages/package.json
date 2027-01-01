@@ -3,5 +3,5 @@
   "private": true,
   "type": "module",
   "exports": "./src/index.ts",
-  "dependencies": { "discord-api-types": "^0.38.0", "zod": "^3.24.0" }
+  "dependencies": { "discord-api-types": "^0.38.0", "zod": "^4.6.7" }
 }
