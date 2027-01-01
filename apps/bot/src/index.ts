@@ -7,7 +7,7 @@ import { startIdleCloser } from "./idle";
 import { handleDownload, startReleaseWorker } from "./releases";
 import { startReportWorker, submitReport } from "./reports";
 import { safeReply } from "./reply";
-import { handleTicket } from "./tickets";
+import { handleTicket, markChannelDeleted } from "./tickets";
 
 const { DISCORD_TOKEN, GUILD_ID } = process.env;
 if (!DISCORD_TOKEN || !GUILD_ID) throw new Error("Thiếu DISCORD_TOKEN hoặc GUILD_ID trong .env");
@@ -34,6 +34,11 @@ client.on(Events.GuildMemberAdd, async (member) => {
   } catch (err) {
     console.error("Lỗi gửi tin chào mừng:", err);
   }
+});
+
+client.on(Events.ChannelDelete, async (channel) => {
+  if (channel.isDMBased() || channel.guildId !== GUILD_ID) return;
+  await markChannelDeleted(channel.id, client.user!.id).catch(console.error);
 });
 
 client.on(Events.InteractionCreate, async (i) => {

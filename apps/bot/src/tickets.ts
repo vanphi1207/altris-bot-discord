@@ -1,6 +1,6 @@
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, ContainerBuilder, MessageFlags,
-  PermissionFlagsBits as P, TextDisplayBuilder,
+  PermissionFlagsBits as P, TextDisplayBuilder, DiscordAPIError, RESTJSONErrorCodes,
   ModalBuilder, TextInputBuilder, TextInputStyle, type TextChannel,
   type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction,
 } from "discord.js";
@@ -11,6 +11,20 @@ const MEMBER = [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFil
 
 /** Chặn bấm liên tiếp tạo ra nhiều kênh (đủ dùng khi chỉ chạy một tiến trình bot) */
 const opening = new Set<string>();
+
+export const isUnknownChannel = (err: unknown) =>
+  err instanceof DiscordAPIError && err.code === RESTJSONErrorCodes.UnknownChannel;
+
+/** Đóng bản ghi của kênh đã bị xóa. Không làm gì nếu kênh không phải ticket đang mở */
+export async function markChannelDeleted(channelId: string, actorId: string) {
+  const ticket = await db.ticket.findFirst({ where: { channelId, status: "OPEN" } });
+  if (!ticket) return;
+  const { count } = await db.ticket.updateMany({
+    where: { id: ticket.id, status: "OPEN" },
+    data: { status: "CLOSED", closedAt: new Date() },
+  });
+  if (count) await db.auditLog.create({ data: { actorId, action: `ticket.channel-deleted:${ticket.id}` } });
+}
 
 function card(content: string, ...buttons: ButtonBuilder[]) {
   return new ContainerBuilder()
@@ -141,11 +155,18 @@ async function openTicket(i: ModalSubmitInteraction<"cached">, type: string) {
   if (!config?.ticketCategoryId || !staffId) return void (await i.editReply("Ticket chưa được cấu hình."));
 
   const existing = await db.ticket.findFirst({ where: { openerId: i.user.id, status: "OPEN" } });
-  if (existing?.channelId && (await i.guild.channels.fetch(existing.channelId).catch(() => null))) {
-    return void (await i.editReply(`Bạn đang có ticket mở: <#${existing.channelId}>`));
+  if (existing) {
+    // Chỉ coi là đã xóa khi Discord báo Unknown Channel; lỗi mạng hay thiếu quyền thì ném ra
+    const alive = existing.channelId
+      ? await i.guild.channels.fetch(existing.channelId).catch((err) => {
+          if (isUnknownChannel(err)) return null;
+          throw err;
+        })
+      : null;
+    if (alive) return void (await i.editReply(`Bạn đang có ticket mở: <#${existing.channelId}>`));
+    // Kênh đã bị xóa tay: đóng bản ghi cũ để người dùng không bị kẹt
+    await db.ticket.update({ where: { id: existing.id }, data: { status: "CLOSED", closedAt: new Date() } });
   }
-  // Kênh đã bị xóa tay: đóng bản ghi cũ để người dùng không bị kẹt
-  if (existing) await db.ticket.update({ where: { id: existing.id }, data: { status: "CLOSED", closedAt: new Date() } });
 
   const ticket = await db.ticket.create({ data: { type, openerId: i.user.id, subject } });
   try {
