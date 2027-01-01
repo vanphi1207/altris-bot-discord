@@ -83,11 +83,16 @@ export async function saveAnnouncement(_prev: string, form: FormData): Promise<s
 export async function cancelAnnouncement(form: FormData) {
   const session = await requireAdmin();
   const id = Number(form.get("id"));
-  const { count } = await db.announcement.updateMany({
-    where: { id, status: "PENDING" },
+  // Hủy lần sửa của tin đã gửi: tin vẫn ở trên Discord nên trở lại SENT để còn sửa được
+  const edit = await db.announcement.updateMany({
+    where: { id, status: "PENDING", messageId: { not: null } },
+    data: { status: "SENT" },
+  });
+  const fresh = await db.announcement.updateMany({
+    where: { id, status: "PENDING", messageId: null },
     data: { status: "CANCELLED" },
   });
-  if (count) {
+  if (edit.count + fresh.count) {
     await getQueue().remove(`ann-${id}`);
     await audit(session.id, `announcement.cancel:${id}`);
   }
