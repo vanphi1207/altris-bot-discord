@@ -29,7 +29,7 @@ export async function publishFile(form: FormData) {
 
   const asset = await db.fileAsset.create({
     data: {
-      product, version, changelog, roleId,
+      product, version, changelog, roleId, channelId,
       fileName: file.name.replace(/[^\w.-]/g, "_").slice(-100),
       storageKey: await saveFile(new Uint8Array(await file.arrayBuffer())),
       size: file.size,
@@ -37,9 +37,32 @@ export async function publishFile(form: FormData) {
   });
   await db.auditLog.create({ data: { actorId: session.id, action: `file.publish:${asset.id}` } });
 
+  const ok = await enqueue(asset.id, channelId);
+  redirect(`/files?msg=${ok ? "ok" : "redis"}`);
+}
+
+export async function retryPublish(form: FormData) {
+  const session = await getSession();
+  if (!session || session.role === "STAFF") throw new Error("Không có quyền");
+  const id = Number(form.get("id"));
+  // Chỉ một lần bấm chuyển được FAILED sang PENDING, nên không đăng trùng
+  const { count } = await db.fileAsset.updateMany({
+    where: { id, publishStatus: "FAILED", channelId: { not: null } },
+    data: { publishStatus: "PENDING" },
+  });
+  if (!count) redirect("/files");
+  const asset = await db.fileAsset.findUniqueOrThrow({ where: { id } });
+  await db.auditLog.create({ data: { actorId: session.id, action: `file.republish:${id}` } });
+  const ok = await enqueue(id, asset.channelId!);
+  redirect(`/files?msg=${ok ? "retry" : "redis"}`);
+}
+
+/** Xếp việc đăng vào hàng đợi; không kết nối được thì đánh dấu FAILED để đăng lại sau */
+async function enqueue(fileId: number, channelId: string) {
   queue ??= new Queue<ReleaseJob>(RELEASE_QUEUE, { connection: { ...redisConnection(), maxRetriesPerRequest: 1 } });
   const ok = await queue
-    .add("publish", { fileId: asset.id, channelId }, { attempts: 3, backoff: 5000, removeOnComplete: true })
+    .add("publish", { fileId, channelId }, { attempts: 3, backoff: 5000, removeOnComplete: true })
     .then(() => true, () => false);
-  redirect(`/files?msg=${ok ? "ok" : "redis"}`);
+  if (!ok) await db.fileAsset.update({ where: { id: fileId }, data: { publishStatus: "FAILED" } });
+  return ok;
 }

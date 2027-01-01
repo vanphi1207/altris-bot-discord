@@ -12,6 +12,7 @@ const text = (content: string) => new TextDisplayBuilder().setContent(content);
 export function startReleaseWorker(client: Client<true>, guildId: string) {
   const worker = new Worker<ReleaseJob>(RELEASE_QUEUE, async (job) => {
     const f = await db.fileAsset.findUniqueOrThrow({ where: { id: job.data.fileId } });
+    if (f.publishStatus === "PUBLISHED") return;
     const channel = await client.channels.fetch(job.data.channelId);
     if (!channel?.isSendable() || channel.isDMBased() || channel.guildId !== guildId) {
       throw new Error("Kênh phát hành không hợp lệ");
@@ -27,8 +28,16 @@ export function startReleaseWorker(client: Client<true>, guildId: string) {
       components: [box], flags: "IsComponentsV2", allowedMentions: { parse: [] },
       nonce: `rel-${job.id}`, enforceNonce: true,
     });
+    await db.fileAsset.update({ where: { id: f.id }, data: { publishStatus: "PUBLISHED" } });
   }, { connection: redisConnection() });
-  worker.on("failed", (_job, err) => console.error("Đăng bản phát hành lỗi:", err.message));
+  worker.on("failed", async (job, err) => {
+    console.error("Đăng bản phát hành lỗi:", err.message);
+    if (job && job.attemptsMade >= (job.opts.attempts ?? 1)) {
+      await db.fileAsset
+        .updateMany({ where: { id: job.data.fileId, publishStatus: "PENDING" }, data: { publishStatus: "FAILED" } })
+        .catch(console.error);
+    }
+  });
   worker.on("error", (err) => console.error("Redis:", err.message));
 }
 

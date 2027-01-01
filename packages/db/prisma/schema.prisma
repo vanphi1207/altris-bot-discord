@@ -71,6 +71,8 @@ model FileAsset {
   storageKey String
   size       Int
   roleId     String?
+  channelId  String?
+  publishStatus String  @default("PENDING") // PENDING, PUBLISHED, FAILED
   createdAt  DateTime   @default(now())
   downloads  Download[]
 }
