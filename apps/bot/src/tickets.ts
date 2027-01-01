@@ -5,6 +5,7 @@ import {
   type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction,
 } from "discord.js";
 import { db } from "@mc/db";
+import { dropFiles, keepFile, type SavedFile } from "./attachments";
 
 const TYPES: Record<string, string> = { support: "Hỗ trợ", purchase: "Mua hàng", appeal: "Kháng án" };
 const MEMBER = [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFiles];
@@ -117,11 +118,17 @@ function textOf(nodes: unknown[]): string {
 
 /** Lưu transcript rồi mới đóng. Trả về false nếu ticket đã được đóng trước đó */
 export async function archiveTicket(channel: TextChannel, ticketId: number, actorId: string) {
-  const transcript = await collect(channel);
-  const { count } = await db.ticket.updateMany({
-    where: { id: ticketId, status: "OPEN" },
-    data: { status: "CLOSED", closedAt: new Date(), transcript },
-  });
+  const saved: SavedFile[] = [];
+  let count = 0;
+  try {
+    const transcript = await collect(channel, saved);
+    ({ count } = await db.ticket.updateMany({
+      where: { id: ticketId, status: "OPEN" },
+      data: { status: "CLOSED", closedAt: new Date(), transcript },
+    }));
+  } finally {
+    if (!count) await dropFiles(saved); // không lưu được transcript thì không để lại file mồ côi
+  }
   if (!count) return false;
   await db.auditLog.create({ data: { actorId, action: `ticket.close:${ticketId}` } });
   setTimeout(() => channel.delete(`Đóng ticket #${ticketId}`).catch(console.error), 5000);
@@ -129,7 +136,7 @@ export async function archiveTicket(channel: TextChannel, ticketId: number, acto
 }
 
 /** Lấy toàn bộ tin trong kênh, mỗi lượt tối đa 100 */
-async function collect(channel: TextChannel) {
+async function collect(channel: TextChannel, saved: SavedFile[]) {
   const all = [];
   let before: string | undefined;
   for (;;) {
@@ -138,13 +145,24 @@ async function collect(channel: TextChannel) {
     if (batch.size < 100) break;
     before = batch.lastKey();
   }
-  return all.reverse().map((m) => ({
-    authorId: m.author.id,
-    author: m.author.username,
-    at: m.createdAt.toISOString(),
-    content: m.content || textOf(m.components.map((c) => c.toJSON())),
-    files: m.attachments.map((a) => ({ name: a.name, url: a.url })),
-  }));
+  const lines = [];
+  // Tải lần lượt, không tải song song, để giữ mức dùng RAM thấp
+  for (const m of all.reverse()) {
+    const files: SavedFile[] = [];
+    for (const a of m.attachments.values()) {
+      const file = await keepFile(a);
+      files.push(file);
+      saved.push(file);
+    }
+    lines.push({
+      authorId: m.author.id,
+      author: m.author.username,
+      at: m.createdAt.toISOString(),
+      content: m.content || textOf(m.components.map((c) => c.toJSON())),
+      files,
+    });
+  }
+  return lines;
 }
 
 async function openTicket(i: ModalSubmitInteraction<"cached">, type: string) {

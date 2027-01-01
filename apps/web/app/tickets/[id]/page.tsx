@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { db } from "@mc/db";
 import { getSession } from "../../../lib/auth";
 
-type Line = { author: string; at: string; content: string; files: { name: string; url: string }[] };
+type Line = { author: string; at: string; content: string; files: { name: string; url: string; key?: string }[] };
 
 export default async function TicketPage({ params }: { params: Promise<{ id: string }> }) {
   if (!(await getSession())) redirect("/");
@@ -24,7 +24,10 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
           {/* React tự escape, nên nội dung người dùng không chạy được mã */}
           <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{m.content}</div>
           {m.files.map((f) => (
-            <div key={f.url}><a href={f.url} target="_blank" rel="noreferrer">📎 {f.name}</a></div>
+            <div key={f.key ?? f.url}>
+              <a href={f.key ? `/tickets/${id}/files/${f.key}` : f.url} target="_blank" rel="noreferrer">📎 {f.name}</a>
+              {!f.key && <small> (link Discord, có thể đã hết hạn)</small>}
+            </div>
           ))}
         </div>
       ))}

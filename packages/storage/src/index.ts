@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024; // giới hạn đính kèm của server Discord chưa boost
@@ -16,3 +16,5 @@ export async function saveFile(data: Uint8Array) {
 }
 
 export const loadFile = (key: string) => readFile(path.join(root(), path.basename(key)));
+
+export const deleteFile = (key: string) => rm(path.join(root(), path.basename(key)), { force: true });
