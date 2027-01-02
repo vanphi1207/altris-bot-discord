@@ -15,6 +15,7 @@ model GuildConfig {
   ticketCategoryId String?
   ticketStaffRoleId String?
   ticketIdleHours Int?
+  ticketLimit Int?
   directory Json?
   welcome Json?
   goodbye Json?
@@ -47,6 +48,12 @@ model Announcement {
   messageId String?
   sendAt    DateTime?
   authorId  String
+  createdAt DateTime @default(now())
+}
+
+model TicketType {
+  id        String   @id @default(cuid())
+  data      Json
   createdAt DateTime @default(now())
 }
 

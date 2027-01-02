@@ -12,6 +12,9 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
     select: { id: true, type: true, subject: true, openerId: true, claimerId: true, createdAt: true },
   });
 
+  const types = await db.ticketType.findMany();
+  const typeNames: Record<string, string> = Object.fromEntries(types.map((r) => [r.id, (r.data as { name: string }).name]));
+
   return (
     <main>
       <h1>Ticket</h1>
@@ -20,7 +23,7 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
       <ul>
         {tickets.map((t) => (
           <li key={t.id} style={{ marginBottom: 8 }}>
-            <a href={`/tickets/${t.id}`}>#{t.id} · {t.type} · {t.subject ?? "(không tiêu đề)"}</a>
+            <a href={`/tickets/${t.id}`}>#{t.id} · {typeNames[t.type] ?? "Loại đã xóa"} · {t.subject ?? "(không tiêu đề)"}</a>
             <br />
             <small>
               Người mở {t.openerId} · {t.claimerId ? `nhận bởi ${t.claimerId}` : "chưa ai nhận"} ·{" "}

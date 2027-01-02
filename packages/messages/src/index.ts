@@ -5,3 +5,4 @@ export * from "./announcement";
 export * from "./settings";
 export * from "./greeting";
 export * from "./library";
+export * from "./ticket";

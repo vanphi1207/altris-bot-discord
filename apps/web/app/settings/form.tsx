@@ -42,6 +42,7 @@ export function SettingsForm({ values, dir }: { values: Partial<Settings>; dir: 
       {select("welcomeChannelId", "Kênh chào mừng", dir.textChannels)}
       {select("ticketCategoryId", "Danh mục ticket", dir.categories)}
       {select("ticketStaffRoleId", "Role xử lý ticket", dir.roles)}
+      {input("ticketLimit", "Số ticket mở tối đa mỗi người (trống = 1)", "number")}
       {input("ticketIdleHours", "Giờ chờ trước khi nhắc đóng ticket (0 = tắt, trống = theo .env)", "number")}
       <button disabled={pending}>{pending ? "Đang lưu…" : "Lưu"}</button>
       {message && <p role="status">{message}</p>}

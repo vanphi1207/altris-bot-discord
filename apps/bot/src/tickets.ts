@@ -5,9 +5,18 @@ import {
   type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction,
 } from "discord.js";
 import { db } from "@mc/db";
+import { ticketTypeSchema, type TicketTypeInput } from "@mc/messages";
 import { dropFiles, keepFile, type SavedFile } from "./attachments";
 
-const TYPES: Record<string, string> = { support: "Hỗ trợ", purchase: "Mua hàng", appeal: "Kháng án" };
+const STYLES = {
+  primary: ButtonStyle.Primary, secondary: ButtonStyle.Secondary,
+  success: ButtonStyle.Success, danger: ButtonStyle.Danger,
+};
+
+async function findType(id: string): Promise<TicketTypeInput | undefined> {
+  const row = await db.ticketType.findUnique({ where: { id } });
+  return ticketTypeSchema.safeParse(row?.data).data;
+}
 const MEMBER = [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFiles];
 
 /** Chặn bấm liên tiếp tạo ra nhiều kênh (đủ dùng khi chỉ chạy một tiến trình bot) */
@@ -28,9 +37,12 @@ export async function markChannelDeleted(channelId: string, actorId: string) {
 }
 
 function card(content: string, ...buttons: ButtonBuilder[]) {
-  return new ContainerBuilder()
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(content))
-    .addActionRowComponents(new ActionRowBuilder<ButtonBuilder>().addComponents(buttons));
+  const box = new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(content));
+  // Mỗi hàng tối đa 5 nút
+  for (let n = 0; n < buttons.length; n += 5) {
+    box.addActionRowComponents(new ActionRowBuilder<ButtonBuilder>().addComponents(buttons.slice(n, n + 5)));
+  }
+  return box;
 }
 
 export async function setupTicketPanel(i: ChatInputCommandInteraction<"cached">) {
@@ -43,8 +55,16 @@ export async function setupTicketPanel(i: ChatInputCommandInteraction<"cached">)
 
   await db.auditLog.create({ data: { actorId: i.user.id, action: "bot.ticket-panel" } });
 
-  const buttons = Object.entries(TYPES).map(([type, label]) =>
-    new ButtonBuilder().setCustomId(`ticket:open:${type}`).setLabel(label).setStyle(ButtonStyle.Secondary));
+  const rows = await db.ticketType.findMany({ orderBy: { createdAt: "asc" } });
+  const buttons = rows.flatMap((r) => {
+    const t = ticketTypeSchema.safeParse(r.data).data;
+    if (!t?.enabled) return [];
+    const button = new ButtonBuilder().setCustomId(`ticket:open:${r.id}`).setLabel(t.name).setStyle(STYLES[t.style]);
+    return [t.emoji ? button.setEmoji(t.emoji) : button];
+  }).slice(0, 20);
+  if (!buttons.length) {
+    return void (await i.reply({ content: "Chưa có loại ticket nào đang bật.", flags: MessageFlags.Ephemeral }));
+  }
   await i.channel.send({
     components: [card("## Mở ticket\nChọn loại yêu cầu. Chỉ bạn và staff đọc được ticket.", ...buttons)],
     flags: MessageFlags.IsComponentsV2,
@@ -55,11 +75,14 @@ export async function setupTicketPanel(i: ChatInputCommandInteraction<"cached">)
 type TicketInteraction = ButtonInteraction<"cached"> | ModalSubmitInteraction<"cached">;
 
 export async function handleTicket(i: TicketInteraction) {
-  const [, action, type = ""] = i.customId.split(":");
-  const validType = Object.hasOwn(TYPES, type);
+  const [, action, typeId = ""] = i.customId.split(":");
+  const type = typeId ? await findType(typeId) : undefined;
 
   // Modal phải là phản hồi đầu tiên, nên mở trước khi deferReply
-  if (i.isButton() && action === "open" && validType) return i.showModal(ticketForm(type));
+  if (i.isButton() && action === "open") {
+    if (type?.enabled) return i.showModal(ticketForm(typeId, type));
+    return void (await i.reply({ content: "Loại ticket này không còn dùng được.", flags: MessageFlags.Ephemeral }));
+  }
 
   await i.deferReply({ flags: MessageFlags.Ephemeral });
   if (i.isButton()) {
@@ -67,33 +90,36 @@ export async function handleTicket(i: TicketInteraction) {
     if (action === "close") return closeTicket(i);
     return;
   }
-  if (action !== "form" || !validType) return;
+  if (action !== "form") return;
+  if (!type?.enabled) return void (await i.editReply("Loại ticket này không còn dùng được."));
 
   if (opening.has(i.user.id)) return void (await i.editReply("Ticket của bạn đang được tạo."));
   opening.add(i.user.id);
   try {
-    await openTicket(i, type);
+    await openTicket(i, typeId, type);
   } finally {
     opening.delete(i.user.id);
   }
 }
 
-function ticketForm(type: string) {
-  const row = (id: string, label: string, style: TextInputStyle, max: number) =>
-    new ActionRowBuilder<TextInputBuilder>().addComponents(
-      new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(style).setMaxLength(max).setRequired(true));
+function ticketForm(typeId: string, type: TicketTypeInput) {
   return new ModalBuilder()
-    .setCustomId(`ticket:form:${type}`)
-    .setTitle(`Mở ticket: ${TYPES[type]}`)
-    .addComponents(
-      row("subject", "Tiêu đề", TextInputStyle.Short, 100),
-      row("detail", "Mô tả chi tiết", TextInputStyle.Paragraph, 1500),
-    );
+    .setCustomId(`ticket:form:${typeId}`)
+    .setTitle(`Mở ticket: ${type.name}`.slice(0, 45))
+    .addComponents(type.questions.map((q, n) =>
+      new ActionRowBuilder<TextInputBuilder>().addComponents(
+        new TextInputBuilder().setCustomId(`q${n}`).setLabel(q.label).setRequired(q.required)
+          .setStyle(q.long ? TextInputStyle.Paragraph : TextInputStyle.Short)
+          // 5 câu x 600 ký tự vẫn dưới giới hạn 4000 của một tin
+          .setMaxLength(q.long ? 600 : 100))));
 }
 
+/** Role của loại ticket đó, nếu không đặt thì dùng role chung */
 async function staffCheck(i: ButtonInteraction<"cached">) {
+  const ticket = await db.ticket.findFirst({ where: { channelId: i.channelId }, orderBy: { id: "desc" } });
   const config = await db.guildConfig.findUnique({ where: { guildId: i.guildId } });
-  return !!config?.ticketStaffRoleId && i.member.roles.cache.has(config.ticketStaffRoleId);
+  const roleId = (ticket && (await findType(ticket.type))?.staffRoleId) || config?.ticketStaffRoleId;
+  return !!roleId && i.member.roles.cache.has(roleId);
 }
 
 async function claimTicket(i: ButtonInteraction<"cached">) {
@@ -167,33 +193,41 @@ async function collect(channel: TextChannel, saved: SavedFile[]) {
   return lines;
 }
 
-async function openTicket(i: ModalSubmitInteraction<"cached">, type: string) {
-  const subject = i.fields.getTextInputValue("subject");
-  const detail = i.fields.getTextInputValue("detail");
+async function openTicket(i: ModalSubmitInteraction<"cached">, typeId: string, type: TicketTypeInput) {
+  const answers = type.questions.map((q, n) => {
+    // Form có thể mở trước khi câu hỏi bị sửa, nên ô thiếu thì coi như trống
+    const field = i.fields.fields.get(`q${n}`);
+    return { label: q.label, value: field && "value" in field ? String(field.value) : "" };
+  });
+  const subject = (answers.find((a) => a.value)?.value ?? type.name).slice(0, 100);
   const config = await db.guildConfig.findUnique({ where: { guildId: i.guildId } });
-  const staffId = config?.ticketStaffRoleId;
-  if (!config?.ticketCategoryId || !staffId) return void (await i.editReply("Ticket chưa được cấu hình."));
+  const staffId = type.staffRoleId || config?.ticketStaffRoleId;
+  const parent = type.categoryId || config?.ticketCategoryId;
+  if (!parent || !staffId) return void (await i.editReply("Ticket chưa được cấu hình."));
 
-  const existing = await db.ticket.findFirst({ where: { openerId: i.user.id, status: "OPEN" } });
-  if (existing) {
+  const open = await db.ticket.findMany({ where: { openerId: i.user.id, status: "OPEN" } });
+  const alive: string[] = [];
+  for (const t of open) {
     // Chỉ coi là đã xóa khi Discord báo Unknown Channel; lỗi mạng hay thiếu quyền thì ném ra
-    const alive = existing.channelId
-      ? await i.guild.channels.fetch(existing.channelId).catch((err) => {
+    const channel = t.channelId
+      ? await i.guild.channels.fetch(t.channelId).catch((err) => {
           if (isUnknownChannel(err)) return null;
           throw err;
         })
       : null;
-    if (alive) return void (await i.editReply(`Bạn đang có ticket mở: <#${existing.channelId}>`));
-    // Kênh đã bị xóa tay: đóng bản ghi cũ để người dùng không bị kẹt
-    await db.ticket.update({ where: { id: existing.id }, data: { status: "CLOSED", closedAt: new Date() } });
+    if (channel) alive.push(`<#${channel.id}>`);
+    else await db.ticket.update({ where: { id: t.id }, data: { status: "CLOSED", closedAt: new Date() } });
+  }
+  if (alive.length >= (config?.ticketLimit ?? 1)) {
+    return void (await i.editReply(`Bạn đã đạt số ticket mở tối đa: ${alive.join(" ")}`));
   }
 
-  const ticket = await db.ticket.create({ data: { type, openerId: i.user.id, subject } });
+  const ticket = await db.ticket.create({ data: { type: typeId, openerId: i.user.id, subject } });
   try {
     const channel = await i.guild.channels.create({
-      name: `${type}-${ticket.id}`,
+      name: `${type.prefix}-${ticket.id}`,
       type: ChannelType.GuildText,
-      parent: config.ticketCategoryId,
+      parent,
       permissionOverwrites: [
         { id: i.guildId, deny: [P.ViewChannel] }, // @everyone có id trùng id server
         { id: i.user.id, allow: MEMBER },
@@ -204,10 +238,12 @@ async function openTicket(i: ModalSubmitInteraction<"cached">, type: string) {
     await db.ticket.update({ where: { id: ticket.id }, data: { channelId: channel.id } });
     const close = new ButtonBuilder().setCustomId("ticket:close").setLabel("Đóng ticket").setStyle(ButtonStyle.Danger);
     const claim = new ButtonBuilder().setCustomId("ticket:claim").setLabel("Nhận xử lý").setStyle(ButtonStyle.Primary);
+    const body = answers.filter((a) => a.value).map((a) => `**${a.label}**\n${a.value}`).join("\n");
+    const header = `## ${type.name} #${ticket.id}\n<@${i.user.id}> · <@&${staffId}>`;
     await channel.send({
-      components: [card(`## ${TYPES[type]} #${ticket.id}\n<@${i.user.id}> · <@&${staffId}>\n**${subject}**\n${detail}`, claim, close)],
+      components: [card([header, type.intro, body].filter(Boolean).join("\n"), claim, close)],
       flags: MessageFlags.IsComponentsV2,
-      allowedMentions: { users: [i.user.id], roles: [staffId] },
+      allowedMentions: { users: [i.user.id], roles: type.pingStaff ? [staffId] : [] },
     });
     await i.editReply(`Đã tạo ticket: <#${channel.id}>`);
   } catch (err) {

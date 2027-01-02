@@ -11,6 +11,7 @@ export const settingsSchema = z.object({
   welcomeChannelId: id,
   ticketCategoryId: id,
   ticketStaffRoleId: id,
+  ticketLimit: optional(z.coerce.number().int().min(1).max(10)),
   ticketIdleHours: optional(z.coerce.number().int().min(0).max(720)),
 });
 export type Settings = z.infer<typeof settingsSchema>;
