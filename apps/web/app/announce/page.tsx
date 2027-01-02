@@ -21,10 +21,11 @@ export default async function AnnouncePage({ searchParams }: { searchParams: Pro
 
   let initial: Record<string, string> | undefined;
   if (target) {
-    const a = announcementInput(templateSchema.parse(target.template), target.roleId ?? undefined);
+    const a = announcementInput(templateSchema.parse(target.template), target.roleId ?? undefined, target.userId ?? undefined);
     initial = {
       channelId: target.channelId,
       roleId: a.roleId ?? "",
+      userId: a.userId ?? "",
       content: a.content,
       imageUrl: a.imageUrl ?? "",
       buttonLabel: a.buttonLabel ?? "",

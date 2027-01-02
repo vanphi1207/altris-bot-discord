@@ -1,5 +1,6 @@
 import { Client, Events, GatewayIntentBits, Partials } from "discord.js";
 import { db } from "@mc/db";
+import { suggestTemplates } from "./announce-command";
 import { startAnnounceWorker } from "./announce";
 import { commands, handleCommand } from "./commands";
 import { startDirectorySync } from "./directory";
@@ -53,6 +54,10 @@ client.on(Events.ChannelDelete, async (channel) => {
 
 client.on(Events.InteractionCreate, async (i) => {
   if (!i.inCachedGuild() || i.guildId !== GUILD_ID) return;
+  if (i.isAutocomplete()) {
+    if (i.commandName === "thongbao") await suggestTemplates(i).catch(console.error);
+    return;
+  }
   let failed = "Có lỗi, xem log của bot.";
   try {
     if ((i.isButton() || i.isModalSubmit()) && i.customId.startsWith("ticket:")) {

@@ -6,13 +6,18 @@ export type AnnouncementInput = {
   buttonLabel?: string;
   buttonUrl?: string;
   roleId?: string;
+  userId?: string;
   accentColor?: number;
 };
 
+const mention = (roleId?: string, userId?: string) =>
+  [roleId && `<@&${roleId}>`, userId && `<@${userId}>`].filter(Boolean).join(" ");
+
 export function announcementTemplate(a: AnnouncementInput): Template {
   const blocks: Block[] = [];
-  // Components V2 không có trường content, nên ping role nằm trong một khối chữ
-  if (a.roleId) blocks.push({ type: "text", content: `<@&${a.roleId}>` });
+  // Components V2 không có trường content, nên ping nằm trong một khối chữ
+  const ping = mention(a.roleId, a.userId);
+  if (ping) blocks.push({ type: "text", content: ping });
   blocks.push({ type: "text", content: a.content });
   if (a.imageUrl) blocks.push({ type: "gallery", urls: [a.imageUrl] });
   if (a.buttonLabel && a.buttonUrl) {
@@ -22,10 +27,10 @@ export function announcementTemplate(a: AnnouncementInput): Template {
 }
 
 /** Chiều ngược lại, để điền form khi sửa tin */
-export function announcementInput(t: Template, roleId?: string): AnnouncementInput {
-  const input: AnnouncementInput = { content: "", roleId, accentColor: t.accentColor };
+export function announcementInput(t: Template, roleId?: string, userId?: string): AnnouncementInput {
+  const input: AnnouncementInput = { content: "", roleId, userId, accentColor: t.accentColor };
   for (const b of t.blocks) {
-    if (b.type === "text" && b.content !== `<@&${roleId}>`) input.content = b.content;
+    if (b.type === "text" && b.content !== mention(roleId, userId)) input.content = b.content;
     if (b.type === "gallery") input.imageUrl = b.urls[0];
     if (b.type === "links") {
       input.buttonLabel = b.buttons[0]?.label;

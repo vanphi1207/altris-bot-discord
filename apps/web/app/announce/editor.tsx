@@ -9,6 +9,7 @@ import { saveAnnouncement } from "./actions";
 const FIELDS = [
   ["channelId", "ID kênh"],
   ["roleId", "ID role cần ping (tùy chọn)"],
+  ["userId", "ID người dùng cần ping (tùy chọn)"],
   ["imageUrl", "URL ảnh (tùy chọn)"],
   ["buttonLabel", "Chữ trên nút (tùy chọn)"],
   ["buttonUrl", "Link của nút (tùy chọn)"],
@@ -33,6 +34,7 @@ export function Editor({ id, sent, initial = {}, names }: Props) {
     buttonLabel: values.buttonLabel?.trim(),
     buttonUrl: values.buttonUrl?.trim(),
     roleId: values.roleId?.trim() || undefined,
+    userId: values.userId?.trim() || undefined,
     accentColor: values.useColor ? parseInt((values.color ?? "#5865f2").slice(1), 16) : undefined,
   });
 

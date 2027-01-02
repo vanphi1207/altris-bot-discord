@@ -33,8 +33,9 @@ export async function saveAnnouncement(_prev: string, form: FormData): Promise<s
   // Tin đã gửi thì không chuyển sang kênh khác được
   const channelId = old?.messageId ? old.channelId : field("channelId");
   const roleId = field("roleId") || undefined;
-  if (![channelId, roleId ?? channelId].every((id) => /^\d{17,20}$/.test(id))) {
-    return "ID kênh hoặc ID role không hợp lệ.";
+  const userId = field("userId") || undefined;
+  if (![channelId, roleId ?? channelId, userId ?? channelId].every((id) => /^\d{17,20}$/.test(id))) {
+    return "ID kênh, role hoặc người dùng không hợp lệ.";
   }
 
   const sendAt = !old?.messageId && field("sendAt") ? new Date(field("sendAt")) : null;
@@ -48,6 +49,7 @@ export async function saveAnnouncement(_prev: string, form: FormData): Promise<s
     buttonLabel: field("buttonLabel"),
     buttonUrl: field("buttonUrl"),
     roleId,
+    userId,
     accentColor: form.has("useColor") && /^#[0-9a-f]{6}$/i.test(color) ? parseInt(color.slice(1), 16) : undefined,
   });
   try {
@@ -56,7 +58,7 @@ export async function saveAnnouncement(_prev: string, form: FormData): Promise<s
     return "Nội dung không hợp lệ. Kiểm tra độ dài và các URL.";
   }
 
-  const data = { channelId, roleId: roleId ?? null, template, sendAt, status: "PENDING" };
+  const data = { channelId, roleId: roleId ?? null, userId: userId ?? null, template, sendAt, status: "PENDING" };
   let id: number;
   if (old) {
     const { count } = await db.announcement.updateMany({ where: { id: old.id, status: { not: "PENDING" } }, data });

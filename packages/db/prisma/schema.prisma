@@ -29,10 +29,19 @@ model AuditLog {
   createdAt DateTime @default(now())
 }
 
+model MessageTemplate {
+  id        Int      @id @default(autoincrement())
+  name      String
+  enabled   Boolean  @default(true)
+  data      Json
+  updatedAt DateTime @updatedAt
+}
+
 model Announcement {
   id        Int      @id @default(autoincrement())
   channelId String
   roleId    String?
+  userId    String?
   template  Json
   status    String   @default("PENDING") // PENDING, SENT, FAILED, CANCELLED
   messageId String?

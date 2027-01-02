@@ -15,7 +15,7 @@ export function startAnnounceWorker(client: Client<true>, guildId: string) {
     }
     const payload = {
       components: [render(a.template)],
-      allowedMentions: { roles: a.roleId ? [a.roleId] : [] },
+      allowedMentions: { roles: a.roleId ? [a.roleId] : [], users: a.userId ? [a.userId] : [] },
     };
     // Đã có messageId nghĩa là đang sửa tin cũ
     const message = a.messageId

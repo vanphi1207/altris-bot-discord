@@ -4,6 +4,7 @@ import {
   type ApplicationCommandDataResolvable, type ChatInputCommandInteraction,
 } from "discord.js";
 import { db } from "@mc/db";
+import { announceCommand } from "./announce-command";
 import { openReportForm } from "./reports";
 import { buildGreeting } from "./welcome";
 import { setupTicketPanel } from "./tickets";
@@ -23,6 +24,16 @@ export const commands: ApplicationCommandDataResolvable[] = [
     options: [
       { name: "category", description: "Danh mục chứa ticket", type: Option.Channel, channelTypes: [ChannelType.GuildCategory], required: true },
       { name: "staff", description: "Role xử lý ticket", type: Option.Role, required: true },
+    ],
+  },
+  {
+    name: "thongbao",
+    description: "Gửi thông báo từ thư viện mẫu",
+    defaultMemberPermissions: manageGuild,
+    options: [
+      { name: "mau", description: "Mẫu cần gửi", type: Option.String, required: true, autocomplete: true },
+      { name: "kenh", description: "Kênh đăng", type: Option.Channel, channelTypes: [ChannelType.GuildText], required: true },
+      { name: "sau_phut", description: "Hẹn sau bao nhiêu phút", type: Option.Integer, minValue: 1, maxValue: 43200 },
     ],
   },
   { name: "ping", description: "Kiểm tra bot và database" },
@@ -47,6 +58,8 @@ const box = (content: string) => ({
 export async function handleCommand(i: ChatInputCommandInteraction<"cached">) {
   if (i.commandName === "report") {
     await openReportForm(i);
+  } else if (i.commandName === "thongbao") {
+    await announceCommand(i);
   } else if (i.commandName === "ticket-panel") {
     await setupTicketPanel(i);
   } else if (i.commandName === "ping") {
