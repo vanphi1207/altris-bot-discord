@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 
 const TABS = [
   ["/", "Tổng quan", "home", false], ["/announce", "Thông báo", "announce", true],
+  ["/greetings", "Chào mừng", "welcome", true],
   ["/tickets", "Ticket", "tickets", false], ["/reports", "Báo cáo", "reports", false],
   ["/files", "File", "releases", true], ["/settings", "Cài đặt", "config", true],
 ] as const;

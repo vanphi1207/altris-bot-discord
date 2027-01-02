@@ -16,6 +16,9 @@ model GuildConfig {
   ticketStaffRoleId String?
   ticketIdleHours Int?
   directory Json?
+  welcome Json?
+  goodbye Json?
+  goodbyeChannelId String?
   updatedAt DateTime @updatedAt
 }
 

@@ -5,7 +5,7 @@ import {
 } from "discord.js";
 import { db } from "@mc/db";
 import { openReportForm } from "./reports";
-import { buildWelcome } from "./welcome";
+import { buildGreeting } from "./welcome";
 import { setupTicketPanel } from "./tickets";
 
 const manageGuild = PermissionFlagsBits.ManageGuild;
@@ -53,7 +53,7 @@ export async function handleCommand(i: ChatInputCommandInteraction<"cached">) {
     await db.$queryRaw`SELECT 1`;
     await i.reply(box(`### Pong!\nGateway: ${i.client.ws.ping} ms\nDatabase: OK`));
   } else if (i.commandName === "preview") {
-    const { container } = await buildWelcome(i.member);
+    const { container } = await buildGreeting(i.member, "welcome");
     await i.reply({ components: [container], flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral });
   } else if (i.commandName === "config") {
     const data = {

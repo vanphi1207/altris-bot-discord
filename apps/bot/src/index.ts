@@ -1,9 +1,9 @@
-import { Client, Events, GatewayIntentBits } from "discord.js";
+import { Client, Events, GatewayIntentBits, Partials } from "discord.js";
 import { db } from "@mc/db";
 import { startAnnounceWorker } from "./announce";
 import { commands, handleCommand } from "./commands";
 import { startDirectorySync } from "./directory";
-import { sendWelcome } from "./welcome";
+import { sendGreeting, startGreetingTestWorker } from "./welcome";
 import { startIdleCloser } from "./idle";
 import { handleDownload, startReleaseWorker } from "./releases";
 import { startReportWorker, submitReport } from "./reports";
@@ -15,7 +15,9 @@ if (!DISCORD_TOKEN || !GUILD_ID) throw new Error("Thiếu DISCORD_TOKEN hoặc G
 
 // GuildMembers là intent đặc quyền, phải bật trong Developer Portal
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers,
-  GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent] });
+  GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
+  // Để vẫn nhận sự kiện rời server của thành viên chưa có trong cache
+  partials: [Partials.GuildMember] });
 
 client.once(Events.ClientReady, async (c) => {
   // Lệnh đăng ký theo guild nên hiện ngay
@@ -24,6 +26,7 @@ client.once(Events.ClientReady, async (c) => {
   startAnnounceWorker(c, GUILD_ID);
   startIdleCloser(c, GUILD_ID);
   startDirectorySync(c, GUILD_ID);
+  startGreetingTestWorker(c, GUILD_ID);
   startReleaseWorker(c, GUILD_ID);
   startReportWorker(c);
   console.log(`Bot online: ${c.user.tag}`);
@@ -32,10 +35,15 @@ client.once(Events.ClientReady, async (c) => {
 client.on(Events.GuildMemberAdd, async (member) => {
   if (member.guild.id !== GUILD_ID || member.user.bot) return;
   try {
-    await sendWelcome(member);
+    await sendGreeting(member, "welcome");
   } catch (err) {
     console.error("Lỗi gửi tin chào mừng:", err);
   }
+});
+
+client.on(Events.GuildMemberRemove, async (member) => {
+  if (member.guild.id !== GUILD_ID || member.user.bot) return;
+  await sendGreeting(member, "goodbye").catch((err) => console.error("Lỗi gửi tin tạm biệt:", err));
 });
 
 client.on(Events.ChannelDelete, async (channel) => {
