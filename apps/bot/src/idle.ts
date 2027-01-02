@@ -3,12 +3,12 @@ import { db } from "@mc/db";
 import { GRACE_MS, WARNING, idleAction } from "./idle-rule";
 import { archiveTicket, isUnknownChannel, markChannelDeleted } from "./tickets";
 
-/** Tắt nếu TICKET_IDLE_HOURS trống hoặc không phải số dương */
-export function startIdleCloser(client: Client<true>) {
-  const hours = Number(process.env.TICKET_IDLE_HOURS);
-  if (!(hours > 0)) return;
-
+/** Số giờ lấy từ web ở mỗi lượt quét; chưa đặt thì dùng TICKET_IDLE_HOURS. 0 là tắt */
+export function startIdleCloser(client: Client<true>, guildId: string) {
   async function check() {
+    const config = await db.guildConfig.findUnique({ where: { guildId } });
+    const hours = config?.ticketIdleHours ?? Number(process.env.TICKET_IDLE_HOURS);
+    if (!(hours > 0)) return;
     const tickets = await db.ticket.findMany({ where: { status: "OPEN", channelId: { not: null } } });
     for (const t of tickets) {
       try {

@@ -41,6 +41,8 @@ export async function setupTicketPanel(i: ChatInputCommandInteraction<"cached">)
   };
   await db.guildConfig.upsert({ where: { guildId: i.guildId }, update: data, create: { guildId: i.guildId, ...data } });
 
+  await db.auditLog.create({ data: { actorId: i.user.id, action: "bot.ticket-panel" } });
+
   const buttons = Object.entries(TYPES).map(([type, label]) =>
     new ButtonBuilder().setCustomId(`ticket:open:${type}`).setLabel(label).setStyle(ButtonStyle.Secondary));
   await i.channel.send({

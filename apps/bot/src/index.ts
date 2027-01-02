@@ -2,6 +2,7 @@ import { Client, Events, GatewayIntentBits } from "discord.js";
 import { db } from "@mc/db";
 import { startAnnounceWorker } from "./announce";
 import { commands, handleCommand } from "./commands";
+import { startDirectorySync } from "./directory";
 import { sendWelcome } from "./welcome";
 import { startIdleCloser } from "./idle";
 import { handleDownload, startReleaseWorker } from "./releases";
@@ -21,7 +22,8 @@ client.once(Events.ClientReady, async (c) => {
   await c.application.commands.set(commands, GUILD_ID);
   await db.guildConfig.upsert({ where: { guildId: GUILD_ID }, update: {}, create: { guildId: GUILD_ID } });
   startAnnounceWorker(c, GUILD_ID);
-  startIdleCloser(c);
+  startIdleCloser(c, GUILD_ID);
+  startDirectorySync(c, GUILD_ID);
   startReleaseWorker(c, GUILD_ID);
   startReportWorker(c);
   console.log(`Bot online: ${c.user.tag}`);
