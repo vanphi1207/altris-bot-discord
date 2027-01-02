@@ -14,7 +14,6 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
 
   return (
     <main>
-      <p><a href="/">← Trang chủ</a></p>
       <h1>Ticket</h1>
       <p><a href="/tickets?status=OPEN">Đang mở</a> · <a href="/tickets?status=CLOSED">Đã đóng</a></p>
       {tickets.length === 0 && <p>Không có ticket nào.</p>}

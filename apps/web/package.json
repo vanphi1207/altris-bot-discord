@@ -6,6 +6,7 @@
     "dev": "node --env-file=../../.env ../../node_modules/next/dist/bin/next dev -p 3000"
   },
   "dependencies": {
+    "discord-api-types": "^0.38.0",
     "@mc/db": "*",
     "@mc/messages": "*",
     "@mc/queue": "*",

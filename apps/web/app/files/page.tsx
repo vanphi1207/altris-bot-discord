@@ -24,7 +24,6 @@ export default async function FilesPage({ searchParams }: { searchParams: Promis
 
   return (
     <main>
-      <p><a href="/">← Trang chủ</a></p>
       <h1>File và phát hành</h1>
       {msg && <p role="status">{MESSAGES[msg]}</p>}
       <form action={publishFile}>

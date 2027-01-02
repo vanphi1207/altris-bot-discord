@@ -1,0 +1,22 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+
+const TABS = [
+  ["/", "Tổng quan", "home", false], ["/announce", "Thông báo", "announce", true],
+  ["/tickets", "Ticket", "tickets", false], ["/reports", "Báo cáo", "reports", false],
+  ["/files", "File", "releases", true], ["/settings", "Cài đặt", "config", true],
+] as const;
+
+export function Nav({ admin }: { admin: boolean }) {
+  const path = usePathname();
+  return (
+    <nav>
+      {TABS.filter((t) => admin || !t[3]).map(([href, label, sub]) => (
+        <a key={href} href={href} aria-current={(href === "/" ? path === "/" : path.startsWith(href)) ? "page" : undefined}>
+          {label}<small>{sub}</small>
+        </a>
+      ))}
+    </nav>
+  );
+}

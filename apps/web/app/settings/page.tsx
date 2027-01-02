@@ -17,7 +17,6 @@ export default async function SettingsPage() {
 
   return (
     <main>
-      <p><a href="/">← Trang chủ</a></p>
       <h1>Cài đặt</h1>
       {!dir && <p role="alert">Chưa có danh sách kênh và role. Hãy chạy bot rồi tải lại trang.</p>}
       <SettingsForm values={config ?? {}} dir={dir ?? { textChannels: [], categories: [], roles: [] }} />

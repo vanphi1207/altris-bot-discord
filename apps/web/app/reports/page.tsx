@@ -15,7 +15,6 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
 
   return (
     <main>
-      <p><a href="/">← Trang chủ</a></p>
       <h1>Báo cáo</h1>
       <p><a href="/reports">Đang chờ</a> · <a href="/reports?done=1">Đã xử lý</a></p>
       {reports.length === 0 && <p>Không có báo cáo nào.</p>}

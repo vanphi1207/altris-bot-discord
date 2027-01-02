@@ -1,6 +1,9 @@
 "use client";
 
 import { startTransition, useActionState, useState } from "react";
+import { announcementTemplate } from "@mc/messages";
+import { DiscordPreview } from "../../components/discord-preview";
+import type { Names } from "../../components/markdown";
 import { saveAnnouncement } from "./actions";
 
 const FIELDS = [
@@ -11,9 +14,9 @@ const FIELDS = [
   ["buttonUrl", "Link của nút (tùy chọn)"],
 ] as const;
 
-type Props = { id?: number; sent?: boolean; initial?: Record<string, string> };
+type Props = { id?: number; sent?: boolean; initial?: Record<string, string>; names?: Names };
 
-export function Editor({ id, sent, initial = {} }: Props) {
+export function Editor({ id, sent, initial = {}, names }: Props) {
   const [message, action, pending] = useActionState(saveAnnouncement, "");
   const [values, setValues] = useState<Record<string, string>>(initial);
   const bind = (name: string) => ({
@@ -23,8 +26,19 @@ export function Editor({ id, sent, initial = {} }: Props) {
     style: { display: "block", width: "100%", marginBottom: 12 },
   });
 
+  // Cùng hàm dựng mẫu với lúc lưu, nên preview và tin thật không lệch nhau
+  const template = announcementTemplate({
+    content: (values.content ?? "").trim(),
+    imageUrl: values.imageUrl?.trim(),
+    buttonLabel: values.buttonLabel?.trim(),
+    buttonUrl: values.buttonUrl?.trim(),
+    roleId: values.roleId?.trim() || undefined,
+    accentColor: values.useColor ? parseInt((values.color ?? "#5865f2").slice(1), 16) : undefined,
+  });
+
   return (
-    // onSubmit thay cho action để nội dung không bị xóa sau khi gửi
+    <div className="split">
+    {/* onSubmit thay cho action để nội dung không bị xóa sau khi gửi */}
     <form onSubmit={(e) => {
       e.preventDefault();
       const data = new FormData(e.currentTarget);
@@ -47,18 +61,10 @@ export function Editor({ id, sent, initial = {} }: Props) {
       </label>
       {!sent && <label>Hẹn giờ (để trống là gửi ngay)<input type="datetime-local" {...bind("sendAt")} /></label>}
 
-      <h2>Xem trước</h2>
-      <div style={{
-        border: "1px solid #ccc", borderRadius: 8, padding: 12, marginBottom: 12, whiteSpace: "pre-wrap",
-        borderLeft: values.useColor ? `4px solid ${values.color ?? "#5865f2"}` : "1px solid #ccc",
-      }}>
-        {values.content || "Chưa có nội dung"}
-        {values.imageUrl && <img src={values.imageUrl} alt="" style={{ display: "block", maxWidth: "100%" }} />}
-        {values.buttonLabel && <p><button type="button">{values.buttonLabel} ↗</button></p>}
-      </div>
-
       <button disabled={pending}>{pending ? "Đang lưu…" : sent ? "Cập nhật tin" : values.sendAt ? "Hẹn giờ" : "Gửi ngay"}</button>
       {message && <p role="status">{message}</p>}
     </form>
+    <DiscordPreview template={template} names={names} />
+    </div>
   );
 }

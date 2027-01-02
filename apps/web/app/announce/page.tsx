@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { db } from "@mc/db";
-import { announcementInput, templateSchema } from "@mc/messages";
-import { getSession } from "../../lib/auth";
+import { announcementInput, templateSchema, type Directory } from "@mc/messages";
+import { env, getSession } from "../../lib/auth";
 import { cancelAnnouncement } from "./actions";
 import { Editor } from "./editor";
 
@@ -14,6 +14,10 @@ export default async function AnnouncePage({ searchParams }: { searchParams: Pro
   const editId = Number((await searchParams).edit) || 0;
   const list = await db.announcement.findMany({ orderBy: { id: "desc" }, take: 20 });
   const target = editId ? await db.announcement.findUnique({ where: { id: editId } }) : null;
+
+  const config = await db.guildConfig.findUnique({ where: { guildId: env("GUILD_ID") } });
+  const dir = config?.directory as Directory | null | undefined;
+  const names = Object.fromEntries((dir?.roles ?? []).map((r) => [r.id, r.name]));
 
   let initial: Record<string, string> | undefined;
   if (target) {
@@ -32,10 +36,9 @@ export default async function AnnouncePage({ searchParams }: { searchParams: Pro
 
   return (
     <main>
-      <p><a href="/">← Trang chủ</a></p>
       <h1>{target ? `Sửa thông báo #${target.id}` : "Soạn thông báo"}</h1>
       {target && <p><a href="/announce">Soạn tin mới</a></p>}
-      <Editor key={target?.id ?? "new"} id={target?.id} sent={!!target?.messageId} initial={initial} />
+      <Editor key={target?.id ?? "new"} id={target?.id} sent={!!target?.messageId} initial={initial} names={names} />
 
       <h2>Gần đây</h2>
       <p><a href={target ? `/announce?edit=${target.id}` : "/announce"}>Tải lại danh sách</a></p>
